@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>台灣十六張麻將互動版</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #0b2e1f;
+      color: #f8fafc;
+      font-family: "Inter", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      touch-action: manipulation;
+      overflow-x: hidden;
+    }
+    .felt-table {
+      background: radial-gradient(circle at center, #1b6b45 0%, #10492e 65%, #0a3320 100%);
+      box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45);
+    }
+    .mj-tile {
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-x;
+      background: linear-gradient(180deg, #fffdf9 0%, #f1eadc 82%, #e2d5be 100%);
+      border: 1.5px solid #cbd5e1;
+      border-bottom: 4px solid #1e7e52;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+    .mj-tile-selected {
+      transform: translateY(-14px);
+      border-color: #f59e0b;
+      box-shadow: 0 10px 18px rgba(245, 158, 11, 0.45);
+      z-index: 20;
+    }
+    .mj-tile-dragging {
+      opacity: 0.7;
+      transform: scale(1.06) translateY(-16px);
+      z-index: 40;
+    }
+    .mj-back {
+      background: linear-gradient(160deg, #1d8a59 0%, #11613d 100%);
+      border: 1px solid #0d4a2e;
+      border-bottom: 3px solid #08331f;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+    .hand-scroll {
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- 頂部導覽列 -->
+  <header class="w-full bg-slate-950/85 border-b border-white/10 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center font-black text-lg shadow-inner">中</div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-wide text-white leading-tight">台灣麻將（十六張）</h1>
+        <p id="modeSubtitle" class="text-[11px] sm:text-xs text-emerald-300">單人對戰電腦（支援拖曳理牌・iPad 觸控優化）</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btnToggleRoom" class="px-3.5 py-2.5 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-xs sm:text-sm font-semibold transition border border-emerald-400/30">
+        連線房間
+      </button>
+      <button id="btnRestart" class="px-3.5 py-2.5 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs sm:text-sm font-semibold transition border border-white/15">
+        重新開局
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-6xl mx-auto p-2 sm:p-4 flex flex-col gap-3">
+    <!-- 連線房間面板（預設隱藏，可切換顯示） -->
+    <section id="roomPanel" class="hidden bg-slate-950/85 border border-emerald-400/30 rounded-2xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1 max-w-xl">
+          <h2 class="text-sm font-bold text-emerald-300">跨網路連線房間（支援手機・iPad 即時同步）</h2>
+          <p class="text-xs text-slate-300">輸入你的名字與房號即可建立或加入房間；所有打開同網頁並輸入相同房號的裝置都能即時看到彼此入座（其餘空缺由電腦代打）。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <input id="playerNameInput" type="text" maxlength="10" placeholder="你的名字（如：爸爸）"
+            class="flex-1 sm:w-36 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900 border border-white/20 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400" />
+          <input id="roomCodeInput" type="text" maxlength="8" placeholder="房號（如：8888）"
+            class="flex-1 sm:w-32 px-3 py-2.5 min-h-[44px] rounded-xl bg-slate-900 border border-white/20 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400" />
+          <button id="btnCreateRoom" class="px-3.5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-bold transition">
+            建立
+          </button>
+          <button id="btnJoinRoom" class="px-3.5 py-2.5 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-xs sm:text-sm font-bold transition">
+            加入
+          </button>
+        </div>
+      </div>
+      <div id="roomStatusText" class="text-xs text-amber-300">尚未加入任何房間，目前為單人電腦對戰。</div>
+      <div id="roomRoster" class="flex flex-wrap items-center gap-2 text-xs"></div>
+    </section>
+
+    <!-- 牌桌主體 -->
+    <section class="felt-table relative w-full rounded-3xl border-4 border-amber-900/70 p-2.5 sm:p-5 flex flex-col justify-between gap-3 min-h-[540px] sm:min-h-[600px]">
+      <!-- 上家（對面・座位 2） -->
+      <div class="flex flex-col items-center gap-1.5">
+        <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-black/35 border border-white/10 text-xs">
+          <span id="nameSeat2" class="font-bold text-emerald-200">電腦・老王</span>
+          <span id="turnBadge2" class="hidden px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px]">輪到</span>
+        </div>
+        <div id="handSeat2" class="flex flex-wrap justify-center gap-0.5 sm:gap-1 min-h-[28px]"></div>
+      </div>
+
+      <!-- 中間區域：左家 / 牌河與資訊 / 右家 -->
+      <div class="flex-1 grid grid-cols-12 gap-2 items-center my-1">
+        <!-- 左家（座位 3） -->
+        <div class="col-span-2 sm:col-span-2 flex flex-col items-center gap-1">
+          <div class="text-center px-2 py-1 rounded-xl bg-black/35 border border-white/10 text-[10px] sm:text-xs">
+            <div id="nameSeat3" class="font-bold text-emerald-200">電腦・阿明</div>
+            <span id="turnBadge3" class="hidden inline-block mt-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[9px]">輪到</span>
+          </div>
+          <div id="handSeat3" class="flex flex-col items-center gap-0.5 max-h-[220px] overflow-hidden"></div>
+        </div>
+
+        <!-- 中央牌河與狀態 -->
+        <div class="col-span-8 sm:col-span-8 flex flex-col items-center justify-center gap-2">
+          <div class="px-4 py-1.5 rounded-full bg-black/45 border border-emerald-300/25 text-xs sm:text-sm font-semibold text-amber-200 flex items-center gap-3">
+            <span>剩餘牌山：<strong id="wallCount" class="text-white">0</strong> 張</span>
+            <span id="statusBanner" class="text-emerald-300">遊戲準備中...</span>
+          </div>
+
+          <div id="discardRiver" class="w-full min-h-[150px] sm:min-h-[190px] max-h-[240px] overflow-y-auto bg-black/25 border border-white/10 rounded-2xl p-2 sm:p-3 flex flex-wrap content-start justify-center gap-1 sm:gap-1.5"></div>
+        </div>
+
+        <!-- 右家（座位 1） -->
+        <div class="col-span-2 sm:col-span-2 flex flex-col items-center gap-1">
+          <div class="text-center px-2 py-1 rounded-xl bg-black/35 border border-white/10 text-[10px] sm:text-xs">
+            <div id="nameSeat1" class="font-bold text-emerald-200">電腦・陳伯</div>
+            <span id="turnBadge1" class="hidden inline-block mt-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[9px]">輪到</span>
+          </div>
+          <div id="handSeat1" class="flex flex-col items-center gap-0.5 max-h-[220px] overflow-hidden"></div>
+        </div>
+      </div>
+
+      <!-- 玩家區域（座位 0） -->
+      <div class="flex flex-col gap-2 pt-2 border-t border-white/15">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-black/40 border border-white/15 text-xs sm:text-sm">
+            <span id="nameSeat0" class="font-bold text-white">你 (玩家)</span>
+            <span id="turnBadge0" class="hidden px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-bold text-[10px]">輪到你出牌</span>
+          </div>
+          <div class="text-[11px] sm:text-xs text-emerald-200/90">
+            提示：拖曳可自由排序，輕點選牌、再點一次或按「打出選中牌」出牌
+          </div>
+        </div>
+
+        <!-- 玩家吃碰區 -->
+        <div id="meldsSeat0" class="flex flex-wrap items-center gap-2 px-1 min-h-[16px]"></div>
+
+        <!-- 玩家手牌（支援橫向捲動與拖曳排序） -->
+        <div class="hand-scroll w-full overflow-x-auto pb-2 pt-4 px-1">
+          <div id="handSeat0" class="flex items-end justify-start sm:justify-center gap-1 sm:gap-1.5 min-w-max mx-auto px-1"></div>
+        </div>
+
+        <!-- 操作按鈕列（iPad 大按鈕友善設計） -->
+        <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <button id="btnPlaySelected" disabled
+            class="px-5 py-3 min-h-[48px] rounded-2xl bg-slate-700 text-slate-400 border border-white/10 font-bold text-sm sm:text-base transition cursor-not-allowed">
+            打出選中牌
+          </button>
+          <button id="btnSortHand"
+            class="px-4 py-3 min-h-[48px] rounded-2xl bg-emerald-800 hover:bg-emerald-700 active:scale-95 text-white border border-emerald-400/30 font-semibold text-sm transition">
+            自動理牌
+          </button>
+          <button id="btnPass" class="hidden px-4 py-3 min-h-[48px] rounded-2xl bg-slate-700 hover:bg-slate-600 active:scale-95 text-white border border-white/20 font-semibold text-sm transition">
+            跳過
+          </button>
+          <button id="btnWin" class="hidden px-5 py-3 min-h-[48px] rounded-2xl bg-rose-600 hover:bg-rose-500 active:scale-95 text-white border border-rose-300 font-bold text-sm sm:text-base shadow-lg transition animate-pulse">
+            自摸 / 胡牌
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 牌局紀錄 -->
+    <section class="bg-slate-950/75 border border-white/10 rounded-2xl p-3">
+      <h3 class="text-xs font-bold text-emerald-300 mb-1.5">牌局動態</h3>
+      <div id="logBox" class="text-xs text-slate-200 space-y-1 max-h-24 overflow-y-auto"></div>
+    </section>
+  </main>
+
+  <!-- 結算彈窗 -->
+  <div id="resultModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-emerald-400/40 rounded-3xl p-6 text-center shadow-2xl space-y-4">
+      <h2 id="resultTitle" class="text-2xl font-black text-amber-300">牌局結束</h2>
+      <p id="resultDesc" class="text-sm text-slate-200"></p>
+      <div class="flex items-center justify-center gap-3 pt-2">
+        <button id="btnNextRound" class="px-5 py-3 min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm text-white transition">
+          再來一局
+        </button>
+        <button id="btnCloseModal" class="px-5 py-3 min-h-[48px] rounded-2xl bg-slate-700 hover:bg-slate-600 font-semibold text-sm text-white transition">
+          檢視牌面
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 遊戲常數與資料結構
+    // =========================================================================
+    const DEFAULT_AI_NAMES = ['你 (玩家)', '電腦・陳伯', '電腦・老王', '電腦・阿明'];
+    const SUIT_ORDER = { wan: 0, tong: 1, tiao: 2, honor: 3 };
+    const HONOR_LABELS = {
+      E: '東', S: '南', W: '西', N: '北',
+      C: '中', F: '發', B: '白'
+    };
+    const HONOR_COLORS = {
+      E: '#1e293b', S: '#1e293b', W: '#1e293b', N: '#1e293b',
+      C: '#dc2626', F: '#15803d', B: '#2563eb'
+    };
+
+    const state = {
+      wall: [],
+      discards: [],
+      players: [],
+      turn: 0,
+      selectedIndex: -1,
+      gameOver: false,
+      aiTimer: null,
+      mode: 'single',
+      roomCode: '',
+      myName: '你 (玩家)',
+      myPeerId: 'peer_' + Math.random().toString(36).slice(2, 10),
+      roomPeers: [],
+      roomChannel: null
+    };
+
+    let cloudUnsub = null;
+    let cloudDb = null;
+    let cloudUser = null;
+    const cloudAppId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+    // 拖曳與觸控輔助狀態
+    let dragFromIndex = -1;
+    let touchMoved = false;
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let lastTouchTapTime = 0;
+    let lastTouchTapIndex = -1;
+
+    // =========================================================================
+    // 2. 牌庫建立與洗牌
+    // =========================================================================
+    function createDeck() {
+      const deck = [];
+      let uid = 1;
+      for (const suit of ['wan', 'tong', 'tiao']) {
+        for (let val = 1; val <= 9; val++) {
+          for (let c = 0; c < 4; c++) {
+            deck.push({ id: uid++, suit, val });
+          }
+        }
+      }
+      for (const key of ['E', 'S', 'W', 'N', 'C', 'F', 'B']) {
+        for (let c = 0; c < 4; c++) {
+          deck.push({ id: uid++, suit: 'honor', val: key });
+        }
+      }
+      // Fisher-Yates 洗牌
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function compareTiles(a, b) {
+      if (SUIT_ORDER[a.suit] !== SUIT_ORDER[b.suit]) {
+        return SUIT_ORDER[a.suit] - SUIT_ORDER[b.suit];
+      }
+      if (a.suit === 'honor') {
+        const keys = ['E', 'S', 'W', 'N', 'C', 'F', 'B'];
+        return keys.indexOf(a.val) - keys.indexOf(b.val);
+      }
+      return a.val - b.val;
+    }
+
+    function tileLabel(t) {
+      if (!t) return '';
+      if (t.suit === 'wan') return `${t.val}萬`;
+      if (t.suit === 'tong') return `${t.val}筒`;
+      if (t.suit === 'tiao') return `${t.val}條`;
+      return HONOR_LABELS[t.val] || t.val;
+    }
+
+    // =========================================================================
+    // 3. SVG 牌面繪製（含一條鳥圖、七條上3下4、八條上下4、九條三排3、完整字牌）
+    // =========================================================================
+    function createTiaoSvg(val) {
+      if (val === 1) {
+        // 一條：SVG 鳥形圖案（不使用中文字）
+        return `
+          <svg viewBox="0 0 40 52" class="w-full h-full">
+            <path d="M18 11 C15 7, 21 5, 22 9 C24 6, 27 8, 24 12" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+            <ellipse cx="20" cy="28" rx="9" ry="12" fill="#15803d"/>
+            <circle cx="20" cy="15" r="6" fill="#166534"/>
+            <polygon points="25,14 31,16 25,18" fill="#f59e0b"/>
+            <circle cx="22" cy="14" r="1.3" fill="#ffffff"/>
+            <path d="M13 24 C17 20, 23 22, 24 30 C19 32, 14 30, 13 24 Z" fill="#dc2626"/>
+            <path d="M16 38 L13 46 M20 39 L20 47 M24 38 L27 46" stroke="#15803d" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M15 41 L12 41 M25 41 L28 41" stroke="#dc2626" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        `;
+      }
+      const bamboo = (x, y, h, color) =>
+        `<rect x="${x - 2.3}" y="${y}" width="4.6" height="${h}" rx="2.2" fill="${color}"/>` +
+        `<rect x="${x - 2.8}" y="${y + h / 2 - 0.8}" width="5.6" height="1.6" rx="0.8" fill="#f8fafc" opacity="0.65"/>`;
+
+      let s = '';
+      if (val === 2) {
+        s += bamboo(20, 7, 16, '#15803d') + bamboo(20, 29, 16, '#15803d');
+      } else if (val === 3) {
+        s += bamboo(20, 7, 16, '#15803d') + bamboo(12, 29, 16, '#15803d') + bamboo(28, 29, 16, '#15803d');
+      } else if (val === 4) {
+        s += bamboo(12, 7, 16, '#15803d') + bamboo(28, 7, 16, '#15803d') +
+             bamboo(12, 29, 16, '#15803d') + bamboo(28, 29, 16, '#15803d');
+      } else if (val === 5) {
+        s += bamboo(11, 7, 15, '#15803d') + bamboo(29, 7, 15, '#15803d') +
+             bamboo(20, 18.5, 15, '#dc2626') +
+             bamboo(11, 30, 15, '#15803d') + bamboo(29, 30, 15, '#15803d');
+      } else if (val === 6) {
+        for (const x of [11, 20, 29]) {
+          s += bamboo(x, 7, 16, '#15803d') + bamboo(x, 29, 16, '#15803d');
+        }
+      } else if (val === 7) {
+        // 七條：上 3 支（中間紅色）、下 4 支
+        s += bamboo(11, 6, 16, '#15803d') + bamboo(20, 6, 16, '#dc2626') + bamboo(29, 6, 16, '#15803d');
+        for (const x of [8, 16, 24, 32]) {
+          s += bamboo(x, 28, 17, '#15803d');
+        }
+      } else if (val === 8) {
+        // 八條：上 4 支、下 4 支
+        for (const x of [8, 16, 24, 32]) {
+          s += bamboo(x, 6, 17, '#15803d') + bamboo(x, 28, 17, '#15803d');
+        }
+      } else if (val === 9) {
+        // 九條：三排各 3 支（左綠、中紅、右藍）
+        for (const y of [4, 19.5, 35]) {
+          s += bamboo(10, y, 12.5, '#15803d') +
+               bamboo(20, y, 12.5, '#dc2626') +
+               bamboo(30, y, 12.5, '#1d4ed8');
+        }
+      }
+      return `<svg viewBox="0 0 40 52" class="w-full h-full">${s}</svg>`;
+    }
+
+    function createTongSvg(val) {
+      const dot = (cx, cy, r, color) =>
+        `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}"/>` +
+        `<circle cx="${cx}" cy="${cy}" r="${(r * 0.45).toFixed(1)}" fill="none" stroke="#f8fafc" stroke-width="1.2"/>` +
+        `<circle cx="${cx}" cy="${cy}" r="${(r * 0.18).toFixed(1)}" fill="#f8fafc"/>`;
+
+      let s = '';
+      if (val === 1) {
+        s = `<circle cx="20" cy="26" r="14" fill="#15803d"/>` +
+            `<circle cx="20" cy="26" r="10.5" fill="none" stroke="#f8fafc" stroke-width="1.8" stroke-dasharray="3 2"/>` +
+            `<circle cx="20" cy="26" r="6" fill="#dc2626"/>` +
+            `<circle cx="20" cy="26" r="2.2" fill="#f8fafc"/>`;
+      } else if (val === 2) {
+        s = dot(20, 15, 7, '#15803d') + dot(20, 37, 7, '#1d4ed8');
+      } else if (val === 3) {
+        s = dot(11, 12, 6, '#15803d') + dot(20, 26, 6, '#dc2626') + dot(29, 40, 6, '#1d4ed8');
+      } else if (val === 4) {
+        s = dot(12, 14, 6.2, '#1d4ed8') + dot(28, 14, 6.2, '#15803d') +
+            dot(12, 38, 6.2, '#15803d') + dot(28, 38, 6.2, '#1d4ed8');
+      } else if (val === 5) {
+        s = dot(11, 12, 5.6, '#1d4ed8') + dot(29, 12, 5.6, '#15803d') +
+            dot(20, 26, 5.6, '#dc2626') +
+            dot(11, 40, 5.6, '#15803d') + dot(29, 40, 5.6, '#1d4ed8');
+      } else if (val === 6) {
+        s = dot(12, 10, 5.4, '#15803d') + dot(28, 10, 5.4, '#15803d') +
+            dot(12, 26, 5.4, '#dc2626') + dot(28, 26, 5.4, '#dc2626') +
+            dot(12, 42, 5.4, '#dc2626') + dot(28, 42, 5.4, '#dc2626');
+      } else if (val === 7) {
+        s = dot(9, 10, 4.6, '#15803d') + dot(20, 14, 4.6, '#15803d') + dot(31, 18, 4.6, '#15803d') +
+            dot(12, 30, 5, '#dc2626') + dot(28, 30, 5, '#dc2626') +
+            dot(12, 43, 5, '#dc2626') + dot(28, 43, 5, '#dc2626');
+      } else if (val === 8) {
+        for (const y of [8, 20, 32, 44]) {
+          s += dot(12, y, 4.8, '#1d4ed8') + dot(28, y, 4.8, '#1d4ed8');
+        }
+      } else if (val === 9) {
+        const colors = ['#15803d', '#dc2626', '#1d4ed8'];
+        [10, 26, 42].forEach((y, idx) => {
+          s += dot(9, y, 4.8, colors[idx]) + dot(20, y, 4.8, colors[idx]) + dot(31, y, 4.8, colors[idx]);
+        });
+      }
+      return `<svg viewBox="0 0 40 52" class="w-full h-full">${s}</svg>`;
+    }
+
+    function renderTileEl(tile, { small = false, selected = false, onClick = null } = {}) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `mj-tile relative rounded-lg flex flex-col items-center justify-center p-0.5 flex-shrink-0 ${
+        small
+          ? 'w-7 h-10 sm:w-8 sm:h-11 text-[10px]'
+          : 'w-[40px] h-[56px] sm:w-[46px] sm:h-[64px] md:w-[50px] md:h-[70px]'
+      } ${selected ? 'mj-tile-selected' : ''}`;
+
+      if (tile.suit === 'wan') {
+        const numMap = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+        el.innerHTML = `
+          <span class="${small ? 'text-xs' : 'text-lg sm:text-xl'} font-black leading-none text-slate-900">${numMap[tile.val]}</span>
+          <span class="${small ? 'text-[10px]' : 'text-sm sm:text-base'} font-black leading-none text-red-600 mt-0.5">萬</span>
+        `;
+      } else if (tile.suit === 'tong') {
+        el.innerHTML = createTongSvg(tile.val);
+      } else if (tile.suit === 'tiao') {
+        el.innerHTML = createTiaoSvg(tile.val);
+      } else if (tile.suit === 'honor') {
+        const color = HONOR_COLORS[tile.val] || '#1e293b';
+        if (tile.val === 'B') {
+          el.innerHTML = `<div class="w-[72%] h-[72%] border-2 border-blue-700 rounded-sm bg-blue-50/40"></div>`;
+        } else {
+          el.innerHTML = `<span class="${small ? 'text-sm' : 'text-2xl sm:text-3xl'} font-black leading-none" style="color:${color}">${HONOR_LABELS[tile.val]}</span>`;
+        }
+      }
+
+      if (onClick) {
+        el.addEventListener('click', onClick);
+      }
+      return el;
+    }
+
+    // =========================================================================
+    // 4. 遊戲流程與渲染
+    // =========================================================================
+    function addLog(text) {
+      const box = document.getElementById('logBox');
+      if (!box) return;
+      const line = document.createElement('div');
+      line.textContent = `• ${text}`;
+      box.prepend(line);
+      while (box.children.length > 25) box.removeChild(box.lastChild);
+    }
+
+    function setStatus(text) {
+      const el = document.getElementById('statusBanner');
+      if (el) el.textContent = text;
+    }
+
+    function updatePlayButton() {
+      const btn = document.getElementById('btnPlaySelected');
+      if (!btn) return;
+      const canPlay = !state.gameOver && state.turn === 0 && state.selectedIndex >= 0 && state.selectedIndex < state.players[0].hand.length;
+      btn.disabled = !canPlay;
+      if (canPlay) {
+        btn.className = 'px-5 py-3 min-h-[48px] rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 border border-amber-200 font-black text-sm sm:text-base shadow-lg transition cursor-pointer';
+      } else {
+        btn.className = 'px-5 py-3 min-h-[48px] rounded-2xl bg-slate-700 text-slate-400 border border-white/10 font-bold text-sm sm:text-base transition cursor-not-allowed';
+      }
+    }
+
+    function renderBackTiles(containerId, count, vertical = false) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      container.innerHTML = '';
+      const displayCount = Math.min(count, vertical ? 12 : 16);
+      for (let i = 0; i < displayCount; i++) {
+        const b = document.createElement('div');
+        b.className = vertical
+          ? 'mj-back w-7 h-3 rounded-sm'
+          : 'mj-back w-4 h-6 sm:w-5 sm:h-7 rounded-sm';
+        container.appendChild(b);
+      }
+    }
+
+    function renderAll() {
+      if (!state.players || state.players.length < 4) return;
+
+      document.getElementById('wallCount').textContent = state.wall.length;
+
+      for (let i = 0; i < 4; i++) {
+        const nameEl = document.getElementById(`nameSeat${i}`);
+        if (nameEl) nameEl.textContent = state.players[i].name;
+        const badgeEl = document.getElementById(`turnBadge${i}`);
+        if (badgeEl) {
+          badgeEl.classList.toggle('hidden', state.gameOver || state.turn !== i);
+        }
+      }
+
+      renderBackTiles('handSeat1', state.players[1].hand.length, true);
+      renderBackTiles('handSeat2', state.players[2].hand.length, false);
+      renderBackTiles('handSeat3', state.players[3].hand.length, true);
+
+      // 渲染玩家手牌（含拖曳排序與 iPad 觸控優化）
+      const myHandEl = document.getElementById('handSeat0');
+      myHandEl.innerHTML = '';
+      state.players[0].hand.forEach((tile, idx) => {
+        const el = renderTileEl(tile, {
+          selected: idx === state.selectedIndex,
+          onClick: () => {
+            if (Date.now() - lastTouchTapTime < 350 && lastTouchTapIndex === idx) return;
+            handleTileTap(idx);
+          }
+        });
+        el.dataset.index = String(idx);
+        el.draggable = true;
+
+        // 桌機滑鼠拖曳排序
+        el.addEventListener('dragstart', (e) => {
+          dragFromIndex = idx;
+          el.classList.add('mj-tile-dragging');
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        });
+        el.addEventListener('dragend', () => {
+          dragFromIndex = -1;
+          el.classList.remove('mj-tile-dragging');
+        });
+        el.addEventListener('dragover', (e) => {
+          e.preventDefault();
+        });
+        el.addEventListener('drop', (e) => {
+          e.preventDefault();
+          if (dragFromIndex !== -1 && dragFromIndex !== idx) {
+            reorderHand(dragFromIndex, idx);
+          }
+        });
+
+        // 雙擊直接出牌（桌機）
+        el.addEventListener('dblclick', () => {
+          if (!state.gameOver && state.turn === 0) {
+            playTile(0, idx);
+          }
+        });
+
+        // iPad / 手機觸控點選與拖曳排序
+        el.addEventListener('touchstart', (e) => {
+          if (e.touches.length !== 1) return;
+          dragFromIndex = idx;
+          touchMoved = false;
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        el.addEventListener('touchmove', (e) => {
+          if (dragFromIndex === -1 || e.touches.length !== 1) return;
+          const dx = Math.abs(e.touches[0].clientX - touchStartX);
+          const dy = Math.abs(e.touches[0].clientY - touchStartY);
+          if (dx > 10 || dy > 10) {
+            touchMoved = true;
+          }
+        }, { passive: true });
+
+        el.addEventListener('touchend', (e) => {
+          if (dragFromIndex === -1) return;
+          const from = dragFromIndex;
+          dragFromIndex = -1;
+
+          if (touchMoved && e.changedTouches.length > 0) {
+            const touch = e.changedTouches[0];
+            const target = document.elementFromPoint(touch.clientX, touch.clientY);
+            const targetTile = target ? target.closest('[data-index]') : null;
+            if (targetTile) {
+              const to = parseInt(targetTile.dataset.index, 10);
+              if (!Number.isNaN(to) && to !== from) {
+                reorderHand(from, to);
+                return;
+              }
+            }
+          } else {
+            e.preventDefault();
+            lastTouchTapTime = Date.now();
+            lastTouchTapIndex = idx;
+            handleTileTap(idx);
+          }
+        }, { passive: false });
+
+        myHandEl.appendChild(el);
+      });
+
+      // 渲染牌河
+      const riverEl = document.getElementById('discardRiver');
+      riverEl.innerHTML = '';
+      state.discards.forEach((d) => {
+        riverEl.appendChild(renderTileEl(d.tile, { small: true }));
+      });
+      riverEl.scrollTop = riverEl.scrollHeight;
+
+      updatePlayButton();
+    }
+
+    function reorderHand(fromIdx, toIdx) {
+      const hand = state.players[0].hand;
+      if (fromIdx < 0 || fromIdx >= hand.length || toIdx < 0 || toIdx >= hand.length) return;
+      const [moved] = hand.splice(fromIdx, 1);
+      hand.splice(toIdx, 0, moved);
+      state.selectedIndex = -1;
+      renderAll();
+    }
+
+    function handleTileTap(idx) {
+      if (state.gameOver) return;
+      if (state.turn === 0 && state.selectedIndex === idx) {
+        playTile(0, idx);
+        return;
+      }
+      state.selectedIndex = state.selectedIndex === idx ? -1 : idx;
+      renderAll();
+    }
+
+    function drawTileFor(seat) {
+      if (state.wall.length === 0) {
+        finishRound('流局', '牌山已經摸完，這局平手收場！');
+        return false;
+      }
+      const tile = state.wall.pop();
+      state.players[seat].hand.push(tile);
+      return true;
+    }
+
+    function playTile(seat, idx) {
+      if (state.gameOver) return;
+      const player = state.players[seat];
+      if (!player || idx < 0 || idx >= player.hand.length) return;
+      const [tile] = player.hand.splice(idx, 1);
+      state.discards.push({ seat, tile });
+      if (seat === 0) state.selectedIndex = -1;
+      addLog(`${player.name} 打出「${tileLabel(tile)}」`);
+      advanceToNextTurn();
+    }
+
+    function advanceToNextTurn() {
+      if (state.gameOver) return;
+      state.turn = (state.turn + 1) % 4;
+      if (!drawTileFor(state.turn)) return;
+      renderAll();
+      scheduleTurnIfNeeded();
+    }
+
+    function scheduleTurnIfNeeded() {
+      clearTimeout(state.aiTimer);
+      if (state.gameOver) return;
+      if (state.turn === 0) {
+        setStatus('輪到你出牌');
+        return;
+      }
+      const current = state.players[state.turn];
+      setStatus(`${current.name} 思考中...`);
+      state.aiTimer = setTimeout(() => {
+        if (state.gameOver) return;
+        const idx = Math.floor(Math.random() * current.hand.length);
+        playTile(state.turn, idx);
+      }, 650);
+    }
+
+    function finishRound(title, desc) {
+      state.gameOver = true;
+      clearTimeout(state.aiTimer);
+      setStatus(title);
+      addLog(`【${title}】${desc}`);
+      document.getElementById('resultTitle').textContent = title;
+      document.getElementById('resultDesc').textContent = desc;
+      document.getElementById('resultModal').classList.remove('hidden');
+      renderAll();
+    }
+
+    function startNewRound() {
+      clearTimeout(state.aiTimer);
+      state.gameOver = false;
+      state.selectedIndex = -1;
+      state.discards = [];
+      state.wall = createDeck();
+      state.turn = 0;
+
+      const prevNames = state.players.length === 4 ? state.players.map((p) => p.name) : [...DEFAULT_AI_NAMES];
+      state.players = prevNames.map((name) => ({ name, hand: [], melds: [] }));
+
+      for (let i = 0; i < 4; i++) {
+        for (let c = 0; c < 16; c++) {
+          state.players[i].hand.push(state.wall.pop());
+        }
+        state.players[i].hand.sort(compareTiles);
+      }
+
+      // 莊家（你）先摸第 17 張
+      drawTileFor(0);
+      document.getElementById('resultModal').classList.add('hidden');
+      document.getElementById('logBox').innerHTML = '';
+      addLog('新的一局開始！莊家先摸牌出牌。');
+      setStatus('輪到你出牌');
+      renderAll();
+      scheduleTurnIfNeeded();
+    }
+
+    // =========================================================================
+    // 5. 連線房間同步（雲端優先 + 本機 BroadcastChannel 備援）
+    // =========================================================================
+    async function ensureCloudReady() {
+      if (cloudDb && cloudUser) return true;
+      if (typeof __firebase_config === 'undefined' || !__firebase_config) return false;
+      try {
+        const { initializeApp, getApps, getApp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
+        const { getAuth, signInAnonymously, signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
+        const { getFirestore } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+
+        const firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        cloudDb = getFirestore(app);
+
+        if (!auth.currentUser) {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+        }
+        cloudUser = auth.currentUser;
+        if (cloudUser && cloudUser.uid) state.myPeerId = cloudUser.uid;
+        return Boolean(cloudUser);
+      } catch (err) {
+        console.warn('Cloud init fallback to local:', err);
+        return false;
+      }
+    }
+
+    function syncRoomSeats() {
+      if (!state || !state.players || !state.players[0]) return;
+      state.players[0].name = state.myName || '你 (玩家)';
+
+      const peers = Array.isArray(state.roomPeers) ? state.roomPeers : [];
+      const others = peers.filter((p) => p && p.id !== state.myPeerId);
+      for (let i = 1; i <= 3; i++) {
+        if (state.players[i]) {
+          state.players[i].name = others[i - 1] ? `${others[i - 1].name} (連線)` : DEFAULT_AI_NAMES[i];
+        }
+      }
+
+      const roster = document.getElementById('roomRoster');
+      if (roster) {
+        roster.innerHTML = '';
+        if (state.mode === 'room' && state.roomCode) {
+          const members = [{ name: `${state.players[0].name} (你)` }, ...others.map((o) => ({ name: `${o.name} (已加入)` }))];
+          members.forEach((m) => {
+            const badge = document.createElement('span');
+            badge.className = 'px-2.5 py-1 rounded-full bg-emerald-900/80 border border-emerald-400/40 text-emerald-100';
+            badge.textContent = m.name;
+            roster.appendChild(badge);
+          });
+          const emptyCount = Math.max(0, 3 - others.length);
+          if (emptyCount > 0) {
+            const aiBadge = document.createElement('span');
+            aiBadge.className = 'px-2.5 py-1 rounded-full bg-slate-800 border border-white/15 text-slate-300';
+            aiBadge.textContent = `空缺 ${emptyCount} 位（電腦代打中）`;
+            roster.appendChild(aiBadge);
+          }
+        }
+      }
+      renderAll();
+    }
+
+    async function connectToRoom(code, isCreate = false) {
+      if (state.roomChannel) {
+        state.roomChannel.close();
+        state.roomChannel = null;
+      }
+      if (cloudUnsub) {
+        cloudUnsub();
+        cloudUnsub = null;
+      }
+
+      const cleanCode = String(code || '').trim();
+      const statusEl = document.getElementById('roomStatusText');
+      if (!cleanCode) {
+        if (statusEl) statusEl.textContent = '請先輸入房號再建立或加入房間。';
+        return;
+      }
+
+      const nameInput = document.getElementById('playerNameInput');
+      state.myName = (nameInput?.value || '').trim() || '玩家';
+      state.mode = 'room';
+      state.roomCode = cleanCode;
+      state.roomPeers = [{ id: state.myPeerId, name: state.myName, joinedAt: Date.now() }];
+
+      if (statusEl) statusEl.textContent = `正在連線至房間 #${cleanCode}...`;
+      const cloudReady = await ensureCloudReady();
+
+      if (cloudReady && cloudDb && cloudUser) {
+        try {
+          const { collection, doc, setDoc, onSnapshot } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+          const membersCol = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', `mahjong_room_${cleanCode}_members`);
+          const myDoc = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', `mahjong_room_${cleanCode}_members`, cloudUser.uid);
+
+          await setDoc(myDoc, { id: cloudUser.uid, name: state.myName, joinedAt: Date.now() });
+
+          cloudUnsub = onSnapshot(
+            membersCol,
+            (snap) => {
+              const peers = [];
+              snap.forEach((d) => {
+                const data = d.data();
+                if (data && data.id) peers.push(data);
+              });
+              peers.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+              state.roomPeers = peers.slice(0, 4);
+              syncRoomSeats();
+            },
+            (err) => {
+              console.error('Snapshot error:', err);
+              if (statusEl) statusEl.textContent = '雲端同步暫時中斷，請稍後重試。';
+            }
+          );
+
+          document.getElementById('modeSubtitle').textContent = `跨網路房間 #${cleanCode}（你：${state.myName}）`;
+          if (statusEl) {
+            statusEl.textContent = isCreate
+              ? `已建立跨網路房間 #${cleanCode}！請朋友在手機或 iPad 輸入相同房號即可入座。`
+              : `已加入跨網路房間 #${cleanCode}，正在即時同步座位名單。`;
+          }
+          addLog(`${isCreate ? '建立' : '加入'}跨網路房間 #${cleanCode}（${state.myName}）。`);
+          syncRoomSeats();
+          return;
+        } catch (err) {
+          console.warn('Cloud room join error, using local fallback:', err);
+        }
+      }
+
+      // 本機分頁同步備援
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel(`mahjong_room_${cleanCode}`);
+        ch.onmessage = (ev) => {
+          const msg = ev.data || {};
+          if (!msg.peerId || msg.peerId === state.myPeerId) return;
+          if (msg.type === 'join' || msg.type === 'heartbeat') {
+            const idx = state.roomPeers.findIndex((p) => p.id === msg.peerId);
+            if (idx === -1) {
+              state.roomPeers.push({ id: msg.peerId, name: msg.name || '玩家', joinedAt: Date.now() });
+              addLog(`「${msg.name || '玩家'}」已加入房間 #${cleanCode}。`);
+              ch.postMessage({ type: 'heartbeat', peerId: state.myPeerId, name: state.myName });
+            } else {
+              state.roomPeers[idx].name = msg.name || state.roomPeers[idx].name;
+            }
+            syncRoomSeats();
+          }
+        };
+        ch.postMessage({ type: 'join', peerId: state.myPeerId, name: state.myName });
+        state.roomChannel = ch;
+      }
+
+      document.getElementById('modeSubtitle').textContent = `連線房間 #${cleanCode}（你：${state.myName}）`;
+      if (statusEl) {
+        statusEl.textContent = isCreate
+          ? `已建立房間 #${cleanCode}（目前為本機分頁同步模式）。`
+          : `已加入房間 #${cleanCode}（目前為本機分頁同步模式）。`;
+      }
+      addLog(`${isCreate ? '建立' : '加入'}連線房間 #${cleanCode}（${state.myName}）。`);
+      syncRoomSeats();
+    }
+
+    // =========================================================================
+    // 6. 事件綁定與初始化
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('btnPlaySelected').addEventListener('click', () => {
+        if (!state.gameOver && state.turn === 0 && state.selectedIndex >= 0) {
+          playTile(0, state.selectedIndex);
+        }
+      });
+
+      document.getElementById('btnSortHand').addEventListener('click', () => {
+        if (!state.players[0]) return;
+        state.players[0].hand.sort(compareTiles);
+        state.selectedIndex = -1;
+        renderAll();
+      });
+
+      document.getElementById('btnRestart').addEventListener('click', startNewRound);
+      document.getElementById('btnNextRound').addEventListener('click', startNewRound);
+      document.getElementById('btnCloseModal').addEventListener('click', () => {
+        document.getElementById('resultModal').classList.add('hidden');
+      });
+
+      document.getElementById('btnToggleRoom').addEventListener('click', () => {
+        document.getElementById('roomPanel').classList.toggle('hidden');
+      });
+
+      document.getElementById('btnCreateRoom').addEventListener('click', () => {
+        const input = document.getElementById('roomCodeInput');
+        if (!input.value.trim()) {
+          input.value = String(Math.floor(1000 + Math.random() * 9000));
+        }
+        connectToRoom(input.value, true);
+      });
+
+      document.getElementById('btnJoinRoom').addEventListener('click', () => {
+        const input = document.getElementById('roomCodeInput');
+        connectToRoom(input.value, false);
+      });
+
+      startNewRound();
+    });
+  </script>
+</body>
+</html>
